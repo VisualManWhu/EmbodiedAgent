@@ -1214,6 +1214,10 @@ def main():
     ap.add_argument('--imgsz', type=int, default=640)
     ap.add_argument('--device', default='0', help="GPU index, or 'cpu'")
     ap.add_argument('--no-show', action='store_true', help='disable preview window')
+    ap.add_argument('--record', metavar='DIR', default=None,
+                    help='save timestamped annotated camera frames and '
+                         'navigation-map renders to DIR, for cutting a demo '
+                         'video (see demo_recorder.py)')
     ap.add_argument('--no-map-window', action='store_true',
                     help='with --slam: do not open the live navigation map '
                          'window (robot position and route over the '
@@ -1337,6 +1341,12 @@ def main():
             print(f'semantic SLAM disabled: {e}')
             slam = None
 
+    recorder = None
+    if args.record:
+        from demo_recorder import Recorder
+        recorder = Recorder(args.record)
+        print(f'recording camera and map frames to {args.record}')
+
     session = requests.Session()
     posted_ok = False
     stream_ok = False
@@ -1359,6 +1369,8 @@ def main():
                 # navigation window alive (and say why nothing is moving).
                 if slam is not None and not args.no_map_window:
                     slam.render_offline(time.time())
+                    if recorder is not None:
+                        recorder.map_image(slam.map_img, time.time())
                     if slam.map_img is not None:
                         if not map_window_open:
                             cv2.namedWindow(MAP_WINDOW, cv2.WINDOW_NORMAL)
@@ -1375,6 +1387,7 @@ def main():
             if r.status_code != 200:
                 time.sleep(0.1)
                 continue
+            t_frame = time.time()
             if slam is not None:
                 slam.camera_ok = True
             if not stream_ok:
@@ -1416,6 +1429,8 @@ def main():
             if ok:
                 with _annotated_lock:
                     _annotated_jpg = jpg.tobytes()
+                if recorder is not None:
+                    recorder.cam_jpeg(_annotated_jpg, t_frame)
 
             # --- post results back to Pi ---
             try:
@@ -1442,6 +1457,8 @@ def main():
                 except Exception as e:  # noqa: BLE001 - never kill detection
                     slam_info = f'  slam-error: {e}'
 
+            if recorder is not None and slam is not None:
+                recorder.map_image(slam.map_img, time.time())
             show_map = slam is not None and not args.no_map_window
             if show_map and slam.map_img is not None:
                 if not map_window_open:
@@ -1472,6 +1489,8 @@ def main():
         if slam is not None:
             slam.save()
             print('semantic map saved')
+        if recorder is not None:
+            recorder.close()
         cv2.destroyAllWindows()
         print('stopped')
 
