@@ -367,6 +367,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return  # ignore unauthorized users
     chat_id = update.effective_chat.id
     text = update.message.text or ''
+    if RECORD_DIR:
+        from demo_recorder import log_command
+        log_command(RECORD_DIR, text)
     cmd = parse(text)
 
     if cmd is None:
@@ -515,7 +518,17 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text('启动导航失败')
 
 
+RECORD_DIR = None      # --record DIR: note when each command arrives
+
+
 def main():
+    global RECORD_DIR
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--record', metavar='DIR', default=None,
+                    help='append the arrival time of every command to '
+                         'DIR/bot.jsonl (demo video alignment)')
+    RECORD_DIR = ap.parse_args().record
     app = ApplicationBuilder().token(BOT_TOKEN).build()
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.add_handler(CallbackQueryHandler(on_callback))

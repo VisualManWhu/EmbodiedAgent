@@ -1,0 +1,2 @@
+# shell scripts run on the Pi: CRLF would break them
+*.sh text eol=lf
